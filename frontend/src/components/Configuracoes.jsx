@@ -19,6 +19,7 @@ function Configuracoes({ user, onLogout }) {
     setError('')
   }
 
+  // Atualizar perfil
   async function handleProfileSubmit(event) {
     event.preventDefault()
     clearFeedback()
@@ -30,26 +31,31 @@ function Configuracoes({ user, onLogout }) {
 
     setLoadingProfile(true)
 
-    const { error: updateError } = await supabase.auth.updateUser({
-      data: { name: name.trim() },
-    })
+    try {
+      const { error: updateError } = await supabase.auth.updateUser({
+        data: { name: name.trim() },
+      })
 
-    setLoadingProfile(false)
+      if (updateError) throw updateError
 
-    if (updateError) {
-      setError('Não foi possível atualizar o perfil: ' + updateError.message)
-      return
+      setMessage('Nome atualizado com sucesso!')
+    } catch (err) {
+      setError(
+        'Não foi possível atualizar o perfil: ' +
+        (err.message || 'Erro inesperado.')
+      )
+    } finally {
+      setLoadingProfile(false)
     }
-
-    setMessage('Nome atualizado com sucesso!')
   }
 
+  // Alterar senha
   async function handlePasswordSubmit(event) {
     event.preventDefault()
     clearFeedback()
 
-    if (newPassword.length < 6) {
-      setError('A nova senha deve ter pelo menos 6 caracteres.')
+    if (newPassword.length < 8) {
+      setError('A nova senha deve ter pelo menos 8 caracteres.')
       return
     }
 
@@ -60,22 +66,27 @@ function Configuracoes({ user, onLogout }) {
 
     setLoadingPassword(true)
 
-    const { error: updateError } = await supabase.auth.updateUser({
-      password: newPassword,
-    })
+    try {
+      const { error: updateError } = await supabase.auth.updateUser({
+        password: newPassword,
+      })
 
-    setLoadingPassword(false)
+      if (updateError) throw updateError
 
-    if (updateError) {
-      setError('Não foi possível alterar a senha: ' + updateError.message)
-      return
+      setNewPassword('')
+      setConfirmPassword('')
+      setMessage('Senha alterada com sucesso!')
+    } catch (err) {
+      setError(
+        'Não foi possível alterar a senha: ' +
+        (err.message || 'Erro inesperado.')
+      )
+    } finally {
+      setLoadingPassword(false)
     }
-
-    setNewPassword('')
-    setConfirmPassword('')
-    setMessage('Senha alterada com sucesso!')
   }
 
+  // Excluir conta e seus dados
   async function handleDeleteAccount() {
     clearFeedback()
 
@@ -92,18 +103,43 @@ function Configuracoes({ user, onLogout }) {
 
     setLoadingDelete(true)
 
-    const { error: functionError } = await supabase.functions.invoke('delete-account')
+    try {
+      const { data, error: functionError } =
+        await supabase.functions.invoke('delete-account')
 
-    setLoadingDelete(false)
+      if (functionError) {
+        throw functionError
+      }
 
-    if (functionError) {
+      if (!data?.success) {
+        throw new Error(
+          data?.error || 'O Supabase não confirmou a exclusão da conta.'
+        )
+      }
+
+      // Encerra somente a sessão armazenada neste navegador.
+      // Não faz uma nova requisição de logout ao servidor.
+      const { error: logoutError } = await supabase.auth.signOut({
+        scope: 'local',
+      })
+
+      if (logoutError) {
+        throw logoutError
+      }
+
+      // O App.jsx deve detectar a sessão encerrada
+      // pelo evento onAuthStateChange e mostrar o login.
+
+    } catch (err) {
+      console.error('Erro ao excluir conta:', err)
+
       setError(
-        'A exclusão segura ainda não está disponível. É necessário configurar a função delete-account no Supabase antes de usar esta opção.'
+        err.message ||
+        'Não foi possível concluir a exclusão da conta. Verifique a conexão e tente novamente.'
       )
-      return
+    } finally {
+      setLoadingDelete(false)
     }
-
-    await onLogout()
   }
 
   return (
@@ -131,6 +167,7 @@ function Configuracoes({ user, onLogout }) {
         </div>
       )}
 
+      {/* PERFIL */}
       <section className="dashboard-panel configuracoes-panel">
         <div className="panel-heading">
           <div>
@@ -178,6 +215,7 @@ function Configuracoes({ user, onLogout }) {
         </form>
       </section>
 
+      {/* ALTERAR SENHA */}
       <section className="dashboard-panel configuracoes-panel">
         <div className="panel-heading">
           <div>
@@ -197,13 +235,15 @@ function Configuracoes({ user, onLogout }) {
               value={newPassword}
               onChange={(event) => setNewPassword(event.target.value)}
               placeholder="Digite a nova senha"
-              minLength={6}
+              minLength={8}
               required
             />
           </div>
 
           <div className="configuracoes-field">
-            <label htmlFor="config-confirm-password">Confirmar nova senha</label>
+            <label htmlFor="config-confirm-password">
+              Confirmar nova senha
+            </label>
             <input
               id="config-confirm-password"
               type="password"
@@ -211,7 +251,7 @@ function Configuracoes({ user, onLogout }) {
               value={confirmPassword}
               onChange={(event) => setConfirmPassword(event.target.value)}
               placeholder="Digite novamente a nova senha"
-              minLength={6}
+              minLength={8}
               required
             />
           </div>
@@ -226,6 +266,7 @@ function Configuracoes({ user, onLogout }) {
         </form>
       </section>
 
+      {/* SESSÃO */}
       <section className="dashboard-panel configuracoes-panel">
         <div className="panel-heading">
           <div>
@@ -249,6 +290,7 @@ function Configuracoes({ user, onLogout }) {
         </button>
       </section>
 
+      {/* EXCLUIR CONTA */}
       <section className="dashboard-panel configuracoes-panel configuracoes-danger">
         <div className="panel-heading">
           <div>
@@ -259,15 +301,16 @@ function Configuracoes({ user, onLogout }) {
         </div>
 
         <p className="configuracoes-description">
-          A exclusão é permanente e remove a conta. Antes de disponibilizar esta ação,
-          é necessário configurar uma função segura no Supabase, pois a chave administrativa
-          nunca deve ficar no código do navegador.
+          A exclusão é permanente e remove sua conta, seu perfil,
+          suas categorias e seus lançamentos financeiros.
+          Essa operação não pode ser desfeita.
         </p>
 
         <div className="configuracoes-field">
           <label htmlFor="config-delete-confirmation">
             Digite EXCLUIR para confirmar
           </label>
+
           <input
             id="config-delete-confirmation"
             type="text"

@@ -28,6 +28,21 @@ function App() {
         setMode('recovery')
         setMessage('Digite sua nova senha para recuperar o acesso.')
         setError('')
+        setPassword('')
+        setConfirmPassword('')
+        setShowPassword(false)
+        return
+      }
+
+      // Limpar mensagens e campos quando a sessão for encerrada.
+      if (event === 'SIGNED_OUT') {
+        setUser(null)
+        setMode('login')
+        setMessage('')
+        setError('')
+        setPassword('')
+        setConfirmPassword('')
+        setShowPassword(false)
         return
       }
 
@@ -180,18 +195,31 @@ function App() {
   async function handleLogout() {
     setLoading(true)
     setError('')
+    setMessage('')
 
-    const { error } = await supabase.auth.signOut()
+    try {
+      const { error: signOutError } = await supabase.auth.signOut({
+        scope: 'local',
+      })
 
-    if (error) {
-      setError(error.message)
-    } else {
-      setMessage('Você saiu da sua conta.')
-      setPassword('')
+      if (signOutError) {
+        setError('Não foi possível encerrar a sessão: ' + signOutError.message)
+        return
+      }
+
+      // O evento SIGNED_OUT também limpa os estados.
+      // Repetimos a limpeza aqui para garantir a tela de login limpa.
+      setUser(null)
       setMode('login')
+      setPassword('')
+      setConfirmPassword('')
+      setShowPassword(false)
+      setMessage('')
+    } catch (err) {
+      setError('Ocorreu um erro ao sair da conta: ' + err.message)
+    } finally {
+      setLoading(false)
     }
-
-    setLoading(false)
   }
 
   // Se existir usuário autenticado, mostrar Dashboard
