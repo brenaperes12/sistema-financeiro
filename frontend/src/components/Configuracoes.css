@@ -170,3 +170,55 @@
     letter-spacing: 1px;
   }
 }
+
+
+/* Campos de senha com botão de visualização */
+.configuracoes-password-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.configuracoes-password-wrapper input {
+  width: 100%;
+  padding-right: 50px;
+  box-sizing: border-box;
+}
+
+.configuracoes-password-toggle {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 34px;
+  height: 34px;
+  padding: 0;
+
+  border: none;
+  background: transparent;
+  color: #b18b50;
+
+  cursor: pointer;
+  font-size: 19px;
+  box-shadow: none;
+  outline: none;
+}
+
+.configuracoes-password-toggle:hover,
+.configuracoes-password-toggle:focus {
+  background: transparent;
+  color: #d5b477;
+  box-shadow: none;
+  outline: none;
+}
+
+.configuracoes-password-toggle i {
+  pointer-events: none;
+}
+

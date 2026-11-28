@@ -1,12 +1,15 @@
-
 import { useState } from 'react'
 import { supabase } from '../lib/supabase'
 import './Configuracoes.css'
 
 function Configuracoes({ user, onLogout }) {
   const [name, setName] = useState(user?.user_metadata?.name || '')
+  const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false)
+  const [showNewPassword, setShowNewPassword] = useState(false)
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [deleteConfirmation, setDeleteConfirmation] = useState('')
   const [loadingProfile, setLoadingProfile] = useState(false)
   const [loadingPassword, setLoadingPassword] = useState(false)
@@ -19,7 +22,6 @@ function Configuracoes({ user, onLogout }) {
     setError('')
   }
 
-  // Atualizar perfil
   async function handleProfileSubmit(event) {
     event.preventDefault()
     clearFeedback()
@@ -36,26 +38,50 @@ function Configuracoes({ user, onLogout }) {
         data: { name: name.trim() },
       })
 
-      if (updateError) throw updateError
+      if (updateError) {
+        setError('Não foi possível atualizar o perfil: ' + updateError.message)
+        return
+      }
 
       setMessage('Nome atualizado com sucesso!')
     } catch (err) {
-      setError(
-        'Não foi possível atualizar o perfil: ' +
-        (err.message || 'Erro inesperado.')
-      )
+      setError('Ocorreu um erro ao atualizar o perfil: ' + err.message)
     } finally {
       setLoadingProfile(false)
     }
   }
 
-  // Alterar senha
   async function handlePasswordSubmit(event) {
     event.preventDefault()
     clearFeedback()
 
+    if (!currentPassword) {
+      setError('Informe sua senha atual.')
+      return
+    }
+
     if (newPassword.length < 8) {
       setError('A nova senha deve ter pelo menos 8 caracteres.')
+      return
+    }
+
+    if (!/[a-z]/.test(newPassword)) {
+      setError('A nova senha deve conter pelo menos uma letra minúscula.')
+      return
+    }
+
+    if (!/[A-Z]/.test(newPassword)) {
+      setError('A nova senha deve conter pelo menos uma letra maiúscula.')
+      return
+    }
+
+    if (!/[0-9]/.test(newPassword)) {
+      setError('A nova senha deve conter pelo menos um número.')
+      return
+    }
+
+    if (!/[^A-Za-z0-9]/.test(newPassword)) {
+      setError('A nova senha deve conter pelo menos um símbolo.')
       return
     }
 
@@ -64,29 +90,35 @@ function Configuracoes({ user, onLogout }) {
       return
     }
 
+    if (newPassword === currentPassword) {
+      setError('A nova senha deve ser diferente da senha atual.')
+      return
+    }
+
     setLoadingPassword(true)
 
     try {
       const { error: updateError } = await supabase.auth.updateUser({
         password: newPassword,
+        current_password: currentPassword,
       })
 
-      if (updateError) throw updateError
+      if (updateError) {
+        setError('Não foi possível alterar a senha: ' + updateError.message)
+        return
+      }
 
+      setCurrentPassword('')
       setNewPassword('')
       setConfirmPassword('')
       setMessage('Senha alterada com sucesso!')
     } catch (err) {
-      setError(
-        'Não foi possível alterar a senha: ' +
-        (err.message || 'Erro inesperado.')
-      )
+      setError('Ocorreu um erro ao alterar a senha: ' + err.message)
     } finally {
       setLoadingPassword(false)
     }
   }
 
-  // Excluir conta e seus dados
   async function handleDeleteAccount() {
     clearFeedback()
 
@@ -104,39 +136,30 @@ function Configuracoes({ user, onLogout }) {
     setLoadingDelete(true)
 
     try {
-      const { data, error: functionError } =
-        await supabase.functions.invoke('delete-account')
+      const { error: functionError } = await supabase.functions.invoke('delete-account')
 
       if (functionError) {
-        throw functionError
-      }
-
-      if (!data?.success) {
-        throw new Error(
-          data?.error || 'O Supabase não confirmou a exclusão da conta.'
+        setError(
+          'Não foi possível excluir a conta: ' + functionError.message
         )
+        return
       }
 
-      // Encerra somente a sessão armazenada neste navegador.
-      // Não faz uma nova requisição de logout ao servidor.
-      const { error: logoutError } = await supabase.auth.signOut({
+      // A função administrativa já excluiu a conta. Limpa apenas a sessão local.
+      const { error: signOutError } = await supabase.auth.signOut({
         scope: 'local',
       })
 
-      if (logoutError) {
-        throw logoutError
+      if (signOutError) {
+        setError(
+          'A conta foi excluída, mas não foi possível limpar a sessão local. Feche e abra o site novamente.'
+        )
+        return
       }
 
-      // O App.jsx deve detectar a sessão encerrada
-      // pelo evento onAuthStateChange e mostrar o login.
-
+      // O evento SIGNED_OUT do App.jsx deve redirecionar para o login.
     } catch (err) {
-      console.error('Erro ao excluir conta:', err)
-
-      setError(
-        err.message ||
-        'Não foi possível concluir a exclusão da conta. Verifique a conexão e tente novamente.'
-      )
+      setError('Ocorreu um erro ao excluir a conta: ' + err.message)
     } finally {
       setLoadingDelete(false)
     }
@@ -167,7 +190,6 @@ function Configuracoes({ user, onLogout }) {
         </div>
       )}
 
-      {/* PERFIL */}
       <section className="dashboard-panel configuracoes-panel">
         <div className="panel-heading">
           <div>
@@ -215,7 +237,6 @@ function Configuracoes({ user, onLogout }) {
         </form>
       </section>
 
-      {/* ALTERAR SENHA */}
       <section className="dashboard-panel configuracoes-panel">
         <div className="panel-heading">
           <div>
@@ -227,34 +248,83 @@ function Configuracoes({ user, onLogout }) {
 
         <form className="configuracoes-form" onSubmit={handlePasswordSubmit}>
           <div className="configuracoes-field">
-            <label htmlFor="config-new-password">Nova senha</label>
-            <input
-              id="config-new-password"
-              type="password"
-              autoComplete="new-password"
-              value={newPassword}
-              onChange={(event) => setNewPassword(event.target.value)}
-              placeholder="Digite a nova senha"
-              minLength={8}
-              required
-            />
+            <label htmlFor="config-current-password">Senha atual</label>
+            <div className="configuracoes-password-wrapper">
+              <input
+                id="config-current-password"
+                type={showCurrentPassword ? 'text' : 'password'}
+                autoComplete="current-password"
+                value={currentPassword}
+                onChange={(event) => setCurrentPassword(event.target.value)}
+                placeholder="Digite sua senha atual"
+                required
+              />
+              <button
+                className="configuracoes-password-toggle"
+                type="button"
+                onClick={() => setShowCurrentPassword((visible) => !visible)}
+                aria-label={showCurrentPassword ? 'Ocultar senha atual' : 'Mostrar senha atual'}
+                aria-pressed={showCurrentPassword}
+              >
+                <i className={`bi ${showCurrentPassword ? 'bi-eye-slash' : 'bi-eye'}`} />
+              </button>
+            </div>
           </div>
 
           <div className="configuracoes-field">
-            <label htmlFor="config-confirm-password">
-              Confirmar nova senha
-            </label>
-            <input
-              id="config-confirm-password"
-              type="password"
-              autoComplete="new-password"
-              value={confirmPassword}
-              onChange={(event) => setConfirmPassword(event.target.value)}
-              placeholder="Digite novamente a nova senha"
-              minLength={8}
-              required
-            />
+            <label htmlFor="config-new-password">Nova senha</label>
+            <div className="configuracoes-password-wrapper">
+              <input
+                id="config-new-password"
+                type={showNewPassword ? 'text' : 'password'}
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(event) => setNewPassword(event.target.value)}
+                placeholder="Digite a nova senha"
+                minLength={8}
+                required
+              />
+              <button
+                className="configuracoes-password-toggle"
+                type="button"
+                onClick={() => setShowNewPassword((visible) => !visible)}
+                aria-label={showNewPassword ? 'Ocultar nova senha' : 'Mostrar nova senha'}
+                aria-pressed={showNewPassword}
+              >
+                <i className={`bi ${showNewPassword ? 'bi-eye-slash' : 'bi-eye'}`} />
+              </button>
+            </div>
           </div>
+
+          <div className="configuracoes-field">
+            <label htmlFor="config-confirm-password">Confirmar nova senha</label>
+            <div className="configuracoes-password-wrapper">
+              <input
+                id="config-confirm-password"
+                type={showConfirmPassword ? 'text' : 'password'}
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(event) => setConfirmPassword(event.target.value)}
+                placeholder="Digite novamente a nova senha"
+                minLength={8}
+                required
+              />
+              <button
+                className="configuracoes-password-toggle"
+                type="button"
+                onClick={() => setShowConfirmPassword((visible) => !visible)}
+                aria-label={showConfirmPassword ? 'Ocultar confirmação da senha' : 'Mostrar confirmação da senha'}
+                aria-pressed={showConfirmPassword}
+              >
+                <i className={`bi ${showConfirmPassword ? 'bi-eye-slash' : 'bi-eye'}`} />
+              </button>
+            </div>
+          </div>
+
+          <span className="configuracoes-hint">
+            Use pelo menos 8 caracteres, incluindo letras maiúsculas, minúsculas,
+            números e símbolos.
+          </span>
 
           <button
             className="dashboard-back-button configuracoes-action"
@@ -266,7 +336,6 @@ function Configuracoes({ user, onLogout }) {
         </form>
       </section>
 
-      {/* SESSÃO */}
       <section className="dashboard-panel configuracoes-panel">
         <div className="panel-heading">
           <div>
@@ -290,7 +359,6 @@ function Configuracoes({ user, onLogout }) {
         </button>
       </section>
 
-      {/* EXCLUIR CONTA */}
       <section className="dashboard-panel configuracoes-panel configuracoes-danger">
         <div className="panel-heading">
           <div>
@@ -301,16 +369,14 @@ function Configuracoes({ user, onLogout }) {
         </div>
 
         <p className="configuracoes-description">
-          A exclusão é permanente e remove sua conta, seu perfil,
-          suas categorias e seus lançamentos financeiros.
-          Essa operação não pode ser desfeita.
+          A exclusão é permanente e remove a conta e os dados financeiros associados.
+          Esta operação é processada com segurança no servidor.
         </p>
 
         <div className="configuracoes-field">
           <label htmlFor="config-delete-confirmation">
             Digite EXCLUIR para confirmar
           </label>
-
           <input
             id="config-delete-confirmation"
             type="text"
